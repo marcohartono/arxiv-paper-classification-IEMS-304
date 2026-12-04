@@ -1,0 +1,5 @@
+step,terms
+distinct terms (after stop words),29120
+df >= 5,9168
+df <= 50% of documents,9168
+cap at 5000 most frequent,5000

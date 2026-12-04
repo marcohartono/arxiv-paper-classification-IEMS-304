@@ -1,0 +1,29 @@
+{
+  "model": "rf",
+  "params": {
+    "max_features": 18,
+    "min_samples_leaf": 2
+  },
+  "cv_macro_f1": 0.9107361400216337,
+  "cv_sd": 0.007640973824137815,
+  "cv_accuracy": 0.9109375,
+  "tuning_sec": 56.20572204500786,
+  "grid": {
+    "max_features": [
+      9.0,
+      18.0,
+      35.0,
+      71.0,
+      141.0,
+      283.0
+    ],
+    "min_samples_leaf": [
+      1.0,
+      2.0,
+      5.0
+    ]
+  },
+  "edge_notes": [
+    "max_features = 18 was best at the low edge: extended to 9"
+  ]
+}

@@ -1,0 +1,20 @@
+# IEMS 304 final project (Python 3.12)
+# Install:  pip install -r requirements.txt
+# On macOS, xgboost also needs OpenMP:  brew install libomp
+
+# Problem 1: API crawling + cleaning
+requests==2.32.5
+pandas==3.0.6
+numpy==2.5.3
+
+# Problems 2-4: TF-IDF + models
+scipy==1.18.1
+scikit-learn==1.9.1
+xgboost==3.4.1
+joblib==1.6.0
+
+# Tables / figures
+matplotlib==3.11.2
+
+# Optional: run notebooks in VS Code / Jupyter
+ipykernel==7.4.0

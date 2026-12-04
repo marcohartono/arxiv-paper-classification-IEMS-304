@@ -1,0 +1,726 @@
+% IEMS 304 final project report -- draft built from report_template.tex
+% Compile: latexmk -pdf report.tex   (or upload to Overleaf and set as main document)
+% Red \todo{} text = still to fill in from results. Delete before submitting.
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\emergencystretch=2em
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.75}
+\newcommand{\todo}[1]{\textcolor{red!70!black}{\textit{[TODO: #1]}}}
+\newcommand{\blankresult}{\textemdash}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\title{IEMS 304 Final Project\\[4pt]
+  \large Classification of arXiv Papers}
+\author{Marco Hartono\\NetID: xob6756}
+\date{December 4, 2026}
+
+\begin{document}
+\maketitle
+
+% =====================================================================================
+\section*{Introduction}
+This project aims to predict a paper's arXiv category using only its title and abstract,
+and to compare five classification methods on papers they have not seen. Each paper
+belongs to one of four categories: cs.CL (Computation and Language), cs.CV (Computer
+Vision), cs.RO (Robotics), or cs.CR (Cryptography and Security). Papers submitted between
+June and August 2026 were downloaded from the arXiv API, cleaned, and represented by
+TF-IDF word weights. The methods compared are multinomial logistic regression, a
+classification tree, a random forest, boosted trees, and a neural network with one hidden
+layer. The final models are also tested on a messy file of newer papers.
+
+% =====================================================================================
+\section*{Problem 1: Collecting and cleaning the data}
+
+\subsection*{(a) Data collection}
+All four categories use the same submission-date window: \textbf{June 1 to August 31,
+2026}. Each category query (\texttt{cat:cs.XX}) was sent one month at a time, giving
+three sub-queries per category. Splitting by month keeps the paging offsets small, which
+makes the API more reliable, and each sub-query was paged in order of submission date.
+Before the full run, a small probe (one record per category and month, 24 requests) read
+the \texttt{totalResults} field to confirm that the window would leave at least 1,000
+papers per category after cleaning. The raw counts are in Table~\ref{tab:counts}.
+
+The crawler sends only one request at a time and waits between requests, including
+retries. The wait was 3.5 seconds at first and 5 seconds after the change described
+below (arXiv asks for at least 3). Every page of raw records is saved to disk as soon as
+it arrives, and every attempt is logged with the time, query, start index, number of
+records, HTTP status, and outcome. If a request fails, times out, or comes back empty
+before \texttt{totalResults} is reached, the crawler waits longer and tries again, up to
+six times. If every attempt fails, it stops and reports which query failed.
+
+The main difficulty was rate limiting. Of 102 page requests, 82 succeeded and 20 failed.
+Five pages had at least one failed attempt. Retries recovered four of them, but on the
+fifth every attempt failed and the crawler stopped, as designed. The crawler was then made
+gentler: the wait rose from 3.5 to 5 seconds, the page size fell from 500 to 250 records,
+the retry pauses became longer (up to 15 minutes), and the server's \texttt{Retry-After}
+header was followed. Because the pages were already saved, the rerun skipped everything
+collected so far and resumed at the failed page. In the end all 12 sub-queries returned
+exactly the number of records in \texttt{totalResults}, 23,336 raw records in total.
+
+Using the same window for every category matters because all four categories then come
+from the same months, so differences between them reflect subject rather than time.
+Vocabulary on arXiv changes quickly, with new model names and benchmarks every month, and
+submission numbers rise and fall around conference deadlines. If one category came from
+a different period, a classifier could tell the categories apart by time-specific words,
+and the category sizes would depend on the months chosen rather than on the field.
+
+\begin{table}[!tbp]
+  \centering\small
+  \caption{Papers per category. \emph{Raw}: records returned by each category query,
+    including cross-listed papers. \emph{Cleaned}: distinct usable papers with that
+    primary category. \emph{Modeling}: after sampling at most 2,000 per category
+    (seed 304). Word counts are for cleaned abstracts.}
+  \label{tab:counts}
+  \sbox0{% measure the table so the note below matches its width
+  \begin{tabular}{@{}lrrrc@{}}
+    \toprule
+    Category & Raw records & Cleaned & Modeling & Abstract words, median (IQR) \\
+    \midrule
+    cs.CL & 6,998 & 4,632 & 2,000 & 181 (153--211) \\
+    cs.CV & 9,664 & 7,952 & 2,000 & 188 (164--214) \\
+    cs.RO & 3,883 & 3,189 & 2,000 & 186 (161--211) \\
+    cs.CR & 2,791 & 2,077 & 2,000 & 202 (171--235) \\
+    \midrule
+    Total & 23,336 & 17,850 & 8,000 & 188 (161--216) \\
+    \bottomrule
+  \end{tabular}}%
+  \usebox0
+
+  \smallskip
+  % \parbox{\wd0}{\footnotesize \emph{Raw}: records returned by each category
+  %   query, including cross-lists. \emph{Cleaned}: distinct usable papers with that
+  %   primary category. \emph{Modeling}: at most 2,000 per category (seed 304). Word
+  %   counts are for cleaned abstracts.}
+\end{table}
+
+\subsection*{(b) Cleaning the collected data}
+The 23,336 raw records contain 21,817 distinct papers. Every ID was standardized by
+removing the URL prefix and the version number, so all versions of a paper count as one,
+and one record was kept per paper. Most duplicates come from cross-listing: 1,500 papers
+were returned by two or more of the four category queries, for example a vision paper
+also listed in cs.RO.
+
+The response is \texttt{primary\_category}, and 3,942 papers whose primary category is
+not one of the four (mostly cs.LG and cs.AI) were removed rather than given one of their
+other listed categories. The primary category is the authors' statement of what the paper
+is mainly about, and cross-lists are secondary. For example, a cs.LG paper cross-listed in
+cs.CV is mainly about a learning method that happens to be applied to images. Calling it
+cs.CV would change what the label means for those papers, would be an arbitrary choice
+when two of the four categories are listed, and would add papers that do not resemble
+typical cs.CV papers, which amounts to label noise.
+
+No titles or abstracts were missing or empty. Twenty-three withdrawn papers were removed,
+identified from withdrawal notices in the abstract or comment, such as \emph{``arXiv admin
+note: This submission has been withdrawn\ldots''}. Abstracts with fewer than 30 words
+after cleaning were also removed as too short to be informative. This removed only one
+paper, and the next shortest abstract has 42 words, so the exact cutoff does not matter.
+Repeated titles were checked by comparing titles after lowercasing and keeping only
+letters and digits. One title appears under two IDs (2606.15971 and 2608.12129),
+apparently a resubmission, and the earlier one was kept. Non-English abstracts were
+checked using the share of common English words such as \emph{the, of, and} and the
+share of non-ASCII letters; abstracts with fewer than 12\% common English words or more
+than 20\% non-ASCII letters would have been flagged, and none were.
+
+For formatting, line breaks and extra spaces were collapsed (4.6\% of papers). LaTeX
+appears in 13.8\% of papers. Inline math such as \verb|$O(n^2)$| was removed, since it
+contains symbols rather than subject words, while the words inside formatting commands
+were kept. For example, \emph{``We introduce the
+\texttt{\textbackslash textbf\{Hierarchical Semantic-Augmented Navigation (HSAN)\}} framework''} becomes
+\emph{``We introduce the Hierarchical Semantic-Augmented Navigation (HSAN) framework''}.
+URLs appear in 17.1\% of papers, usually project pages or code links such as
+\emph{``Project Page: \url{https://research.davytao.me/skelmo/}''}. They were removed
+because they say nothing about the subject.
+
+After cleaning, 17,850 papers remain (Table~\ref{tab:counts}). Every category has more
+than 2,000 papers, so a simple random sample of 2,000 was drawn from each (seed 304),
+giving a balanced modeling set of 8,000 papers. The median abstract is 188 words long
+(IQR 161--216), and cs.CR abstracts are slightly longer than the others.
+
+The API also returns a \texttt{comment} field (present for 55.4\% of papers) and a
+\texttt{journal\_ref} field (4.4\%). These must not be used as predictors. Many comments
+name the venue, for example \emph{``Accepted at \dots\ (IROS 2026)''}, \emph{``Accepted
+to MICCAI 2026''} or \emph{``To be presented at ACL 2026''}, and 4,048 comments mention
+a venue or an acceptance. The venue almost gives away the category (IROS and CoRL are
+robotics conferences), so these fields would leak the answer instead of testing whether
+the content of the paper reveals its subject. They are also often missing
+(\texttt{journal\_ref} almost always), are often added after submission, and fall
+outside the task, which is to classify from the title and abstract only.
+
+\subsection*{(c) Cleaning the external file}
+The external file has 1,092 records. Every column was read as text so that values such as
+\texttt{NA} and \texttt{null} were not silently converted to missing values, and each
+column was inspected with value counts, string lengths, duplicate checks, and regular
+expressions before a cleaning rule was chosen. Table~\ref{tab:external} lists the
+problems found. Values were repaired when the intended value was clear, and records were
+dropped when the label, date, or text could not be recovered. Withdrawn papers and papers
+outside the four categories or outside September--October were also dropped, because they
+are not part of the population this test set is meant to represent. LaTeX and URLs (243
+records) were handled as in part (b). The two most important repairs were the 43 titles
+that began with a category tag such as \texttt{[cs.CV]}, which would hand the classifier
+the answer, and the 17 records whose title and abstract were swapped. Checks for
+unparseable IDs or dates, repeated titles under different IDs, non-English abstracts, and
+papers already in the API data found no cases. After cleaning, \textbf{882 papers}
+remain: 218 cs.CL, 350 cs.CV, 210 cs.RO, and 104 cs.CR. Unlike the modeling set, this
+test set is not balanced.
+
+\begin{table}[!tbp]
+  \centering\footnotesize
+  \caption{Data-quality problems in the external file. $n$ is the number of records
+    affected; exclusions are applied in the order listed.}
+  \label{tab:external}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.3cm}Yr>{\raggedright\arraybackslash}p{3.3cm}@{}}
+    \toprule
+    Problem & Detection & $n$ & Action \\
+    \midrule
+    Export note above the header & First lines read as raw text & 1 & Skipped line \\
+    Missing-value codes (NA, N/A, null, ?, [abstract not available], Untitled) & Value counts of stripped, lowercased fields & 32 & Recoded as missing \\
+    Line breaks, repeated or edge spaces & Regular expression & 105 & Collapsed \\
+    Mojibake (\texttt{modelâ€™s}), HTML entities, \texttt{<p>} tags & Regular expressions & 48 / 14 / 31 & Repaired \\
+    Title and abstract swapped & Title $\ge$ 40 words, abstract $<$ 40 words & 17 & Swapped back \\
+    Category tag in title (\texttt{[cs.CV] \dots}) & Regular expression & 43 & Tag removed (leakage) \\
+    ID formats (\texttt{arXiv:}, abs URL, version, leading space) & ID not of form YYMM.NNNNN & 685 & Standardized \\
+    Category case or full name (\texttt{CS.cv}, \emph{Robotics (cs.RO)}); several listed & Value counts & 345 / 53 & Normalized; first listed is primary \\
+    Missing category & Empty after recoding & 22 & Excluded \\
+    Primary outside the four (cs.LG, cs.AI, quant-ph, \dots) & Not in the four & 70 & Excluded \\
+    Four date formats (ISO, ISO time, MM/DD/YYYY, D Mon YYYY) & Pattern counts; second field of a/b/YYYY reaches 31, so month first & 501 & Parsed \\
+    Date outside Sep--Oct 2026 (January, March) & Parsed date & 12 & Excluded \\
+    ID month inconsistent with date (\texttt{2611.00025} dated 3 Oct) & ID prefix vs.\ date month & 4 & Excluded \\
+    Missing title / abstract & Empty after recoding & 8 / 24 & Excluded \\
+    Withdrawn paper & Withdrawal notice in text & 10 & Excluded \\
+    Duplicate paper (30 exact copies, others by version or ID format) & Same standardized ID & 60 & Kept highest version \\
+    Truncated abstract ending in ``\ldots'' & Regular expression & 21 & Kept (still informative) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% =====================================================================================
+\section*{Problem 2: TF-IDF predictors}
+Each paper is one document, its title followed by its abstract. Using seed 304, I
+randomly assigned 80\% of each category's papers to training and 20\% to test, giving
+6,400 training papers and 1,600 test papers (1,600 and 400 per category). The split and
+the five cross-validation folds were saved and reused for every model. All summaries in
+this problem use training papers only.
+
+\subsection*{(a) Understanding TF-IDF}
+For document $d$ and term $t$, the term frequency $\mathrm{TF}_{dt}=c_{dt}$ counts how
+often $t$ occurs in $d$, so it measures how prominent the term is in that paper. The
+inverse document frequency $\mathrm{IDF}_t=\log(N/\mathrm{df}_t)$, with $N$ training
+documents of which $\mathrm{df}_t$ contain $t$, measures how rare the term is across
+papers. Their product
+\begin{equation}
+  X_{dt}=\mathrm{TF}_{dt}\,\mathrm{IDF}_t
+  \label{eq:tfidf}
+\end{equation}
+is large when a word is used often in a paper but by few papers overall. Such words are
+likely to be subject-specific, which is what separates the categories, whereas words
+used by many papers in every category receive little weight.
+
+In the training data, \emph{robot} appears in 856 of the 6,400 papers (13.4\%), so its
+basic IDF is $\log(6400/856)=2.01$, while \emph{model} appears in 3,163 papers (49.4\%)
+and has IDF $\log(6400/3163)=0.71$. At the same count, an occurrence of \emph{robot}
+therefore carries almost three times the weight of \emph{model}. In the cs.RO paper
+2606.11109 (\emph{EM-Fall: Embodied mmWave Sensing for Day-and-Night Fall Detection on
+Humanoid Robots}), \emph{robot} occurs three times, giving a basic weight of
+$3\times2.01=6.04$.
+
+The analysis uses scikit-learn's \texttt{TfidfVectorizer} with sublinear term frequency and
+its smoothed IDF,
+\begin{equation}
+  \tilde X_{dt}=\bigl(1+\log c_{dt}\bigr)\Bigl(\log\frac{1+N}{1+\mathrm{df}_t}+1\Bigr)
+  \quad (c_{dt}>0), \qquad X_{dt}=\tilde X_{dt}/\lVert\tilde X_{d\cdot}\rVert_2 .
+  \label{eq:sklearn}
+\end{equation}
+The logarithm damps repeated words, the added constants keep every IDF positive, and
+scaling each paper's vector to unit length removes the effect of abstract length. For
+the example paper the weight of \emph{robot} becomes $2.10\times3.01=6.32$ before and
+0.117 after scaling, the 16th largest of the paper's 96 nonzero weights. The same
+weighting is used for every model.
+
+\subsection*{(b) Text cleaning and vocabulary selection}
+LaTeX, URLs, and HTML were already removed in Problem~1. The text was lowercased,
+and only runs of two or more letters were kept as tokens, which drops numbers,
+punctuation, single letters, and letter--digit mixtures such as \emph{3d} or
+\emph{gpt4}; scikit-learn's English stop-word list was then removed. Before pruning, the 6,400 training documents
+contain 29,120 distinct terms, and 13,836 of them (47.5\%) occur in only one document,
+mostly rare names, acronyms, and misspellings that cannot generalize. Terms appearing in
+at least 5 training documents and in at most 50\% of them were kept, which leaves 9,168
+terms (no term exceeded 50\%; the most common, \emph{model}, is in 49.4\%), and the
+vocabulary was then capped at the 5,000 most frequent terms to keep the tree-based
+models and the network affordable. The training TF-IDF matrix has 6,400 rows and 5,000
+columns, with 588,835 nonzero entries (1.84\%), or about 92 distinct vocabulary terms
+per paper; no paper has an all-zero row.
+
+\subsection*{(c) Fitting and applying the text transformation}
+The function \texttt{fit\_tfidf(train\_text)} learns the vocabulary (which terms become
+columns) and the IDF weight of each term from the training documents and returns the
+training matrix with the fitted transformer. \texttt{apply\_tfidf(fitted, new\_text)}
+maps new documents onto the same columns using the stored vocabulary and training IDF
+weights, so training and new matrices are directly comparable. The vocabulary and IDF
+must not be learned from the documents being evaluated: they would then carry
+information about the evaluation papers into the model (which words exist there and how
+common they are), and the measured performance would be optimistic relative to genuinely
+new papers. Inside cross-validation the same rule applies to each held-out fold. A word
+that appears only in new documents has no column, so it is ignored; the paper is
+represented by the training-vocabulary words it contains. Applied to the 1,600 test
+papers, the mapping produces a $1{,}600\times5{,}000$ matrix with the same columns.
+Of the 15,462 distinct terms in the test papers, 3,406 (22.0\%) never occur in
+training (for example \emph{neonatal}), but they account for only 2.8\% of test word
+occurrences; every test paper keeps some vocabulary terms. Within cross-validation the
+vocabulary is refit on each fold's training part; these fold vocabularies share
+96.6--96.9\% of their terms with the full-training vocabulary.
+
+\subsection*{(d) Terms associated with each category}
+Table~\ref{tab:terms} lists, for each category, the ten terms with the highest mean
+TF-IDF weight among its training papers (weights range from 0.019 to 0.051 because each
+row has unit length). The leading terms are clear subject signals: \emph{language,
+llms, reasoning, text} for cs.CL; \emph{image, visual, video, images} for cs.CV;
+\emph{robot, action, manipulation, policy, control, robotic} for cs.RO; and
+\emph{security, attack(s), privacy, detection} for cs.CR. Two caveats follow from the
+ranking itself. First, a mean weight measures how prominent a word is within a
+category, not how well it separates categories, so generic research words
+(\emph{model(s), training, based, methods, framework}) also appear; \emph{model} is in
+three lists. Second, some overlap reflects real topical overlap: \emph{llm} ranks highly
+in both cs.CL and cs.CR because much recent security work studies attacks on language
+models, and \emph{agent} appears for cs.CR for the same reason. The terms that actually
+discriminate between categories are examined through the fitted models in
+Problem~3(d).
+
+\begin{table}[!tbp]
+  \centering\small
+  \caption{The ten terms with the highest average TF-IDF weight among each category's
+    training papers.}
+  \label{tab:terms}
+  \begin{tabular}{@{}rllll@{}}
+    \toprule
+    Rank & cs.CL & cs.CV & cs.RO & cs.CR \\
+    \midrule
+    1 & language & image & robot & security \\
+    2 & models & visual & action & attack \\
+    3 & llms & video & manipulation & attacks \\
+    4 & model & models & real & detection \\
+    5 & llm & model & world & based \\
+    6 & large & methods & policy & llm \\
+    7 & reasoning & training & learning & model \\
+    8 & text & images & control & privacy \\
+    9 & evaluation & framework & robotic & systems \\
+    10 & training & based & task & agent \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% =====================================================================================
+\section*{Problem 3: Logistic regression, classification tree, and random forest}
+
+\subsection*{(a) Cross-validation and tuning}
+All five methods use the same five folds, built within the training set so that each
+category is spread evenly across folds. In each cross-validation run, the TF-IDF
+vocabulary and IDF weights (and, for the neural network, the dimension reduction and
+standardization) are fitted on the four training folds and applied to the held-out fold;
+the five fold-specific matrices were computed once and reused for every model and
+candidate value. The test set was not used until all five methods were tuned.
+Table~\ref{tab:tuning} lists the tuning parameters, what they control, the candidate
+values, and the selected values for all five methods, including the two in Problem~4.
+Each fold holds out 1,280 training papers, 320 per category. For logistic regression,
+ridge beat lasso at every penalty level; the selected ridge model ($C=1$, CV macro-F1
+0.922) used all 5,000 terms, whereas the best lasso model ($C=3$, 0.913) kept about 740
+terms with nonzero coefficients and was much slower to fit. For the tree, light pruning
+helped: the unpruned tree (about 450 leaves) scored 0.790, the selected
+$\texttt{ccp\_alpha}=0.001$ (about 100 leaves) scored 0.821, and heavier pruning
+underfit. For the random forest, the smallest initial value of \texttt{max\_features}
+(18, about a quarter of $\sqrt{p}\approx71$) was best, so the grid was extended to 9,
+which scored lower; considering few terms per split decorrelates the trees, which helps
+when thousands of sparse predictors are each informative only for a few papers. For the
+network, the largest initial weight decay (10) was best, so the grid was extended to 100,
+which scored slightly lower; heavy regularization was needed and the number of hidden
+units mattered little (0.918--0.920 for 5 to 40 units at decay 10). For boosted trees,
+depth 6 was best at the edge of the initial grid, so depth 8 was added and scored lower;
+the selected model uses learning rate 0.1 and 350 rounds (0.912). No selected value lies at an edge of its final grid.
+
+\begin{table}[!tbp]
+  \centering\footnotesize
+  \caption{Tuning parameters, candidate values, and the values selected by mean
+    five-fold CV macro-F1 for all five methods ($p=5{,}000$ terms; the network uses
+    100 LSA inputs). Grids were extended when the best value was at an edge.}
+  \label{tab:tuning}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.8cm}Y>{\raggedright\arraybackslash}p{3.4cm}l@{}}
+    \toprule
+    Method & Parameter & Controls & Candidates & Selected \\
+    \midrule
+    Multinomial logistic & Penalty type & Ridge shrinks all coefficients; lasso sets some to zero & ridge, lasso & ridge \\
+                         & $C$ (inverse penalty) & Coefficient size; larger $C$ = weaker penalty & 0.1, 0.3, 1, 3, 10, 30, 100 & 1 \\
+    Classification tree  & \texttt{ccp\_alpha} & Cost-complexity pruning; larger = smaller tree & 0, $10^{-4}$, $2{\times}10^{-4}$, $5{\times}10^{-4}$, 0.001, 0.002, 0.005, 0.01 & 0.001 \\
+    Random forest        & \texttt{max\_features} & Terms considered at each split; decorrelates trees & 18, 35, 71, 141, 283; extended to 9 & 18 \\
+    (500 trees)          & \texttt{min\_samples\_leaf} & Smallest leaf; larger = smoother trees & 1, 2, 5 & 2 \\
+    Boosted trees        & \texttt{max\_depth} & Interaction order of each tree & 2, 4, 6; extended to 8 & 6 \\
+                         & Learning rate & Shrinkage of each tree's contribution & 0.05, 0.1, 0.3 & 0.1 \\
+                         & Rounds & Number of boosting rounds (4 trees each) & 50, 100, \dots, 600 & 350 \\
+    Neural network       & Hidden units & Flexibility of the hidden representation & 5, 10, 20, 40 & 20 \\
+                         & Weight decay (\texttt{alpha}) & Ridge penalty on the weights & 0.01, 0.1, 1, 10; extended to 100 & 10 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection*{(b) Predictive performance and computing time}
+Table~\ref{tab:performance} reports the five selected models, each refit on all 6,400
+training papers, and Table~\ref{tab:timing} their computing time. Logistic regression is
+the most accurate on the test set (accuracy and macro-F1 0.928), closely followed by the
+neural network (0.926); the random forest (0.911) and boosted trees (0.904) are 2--2.5
+points lower, and the single tree (0.819) is far behind. For every model the CV estimate
+is within 0.01 of the test result, so the CV-based selection carried over to unseen
+papers. Per-category test precision and recall are in Table~\ref{tab:prf} and the
+confusion matrices in Figure~\ref{fig:confusion} (Appendix). Every model has its lowest
+precision on cs.CV (0.894 for logistic regression, 0.749 for the tree), so cs.CV absorbs
+the most papers from other fields, while cs.RO and cs.CR are predicted most precisely
+(0.954 and 0.952 for logistic regression).
+
+\begin{table}[!tbp]
+  \centering\small
+  \caption{Predictive performance (proportions). CV macro-F1 is the mean (standard
+    deviation) across the five folds; test results use the 1,600 held-out papers.}
+  \label{tab:performance}
+  \begin{tabularx}{\linewidth}{@{}Xcccc@{}}
+    \toprule
+    Model & \shortstack{Training\\accuracy} & \shortstack{CV macro-F1\\mean (SD)}
+          & \shortstack{Test\\accuracy} & \shortstack{Test\\macro-F1} \\
+    \midrule
+    Multinomial logistic regression & 0.969 & 0.922 (0.006) & 0.928 & 0.928 \\
+    Classification tree             & 0.878 & 0.821 (0.011) & 0.819 & 0.819 \\
+    Random forest                   & 0.996 & 0.911 (0.008) & 0.911 & 0.911 \\
+    Boosted trees                   & 1.000 & 0.912 (0.010) & 0.904 & 0.904 \\
+    Neural network                  & 0.956 & 0.920 (0.009) & 0.926 & 0.926 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[!tbp]
+  \centering\small
+  \caption{Computing time in seconds (Apple M4 Pro, 14 cores). Tuning time covers all candidate values over the
+    five folds, excluding the shared fold TF-IDF matrices (1.6 s); final fit
+    time covers fitting the selected model on all training papers, excluding the shared
+    TF-IDF step (0.3 s) and the network's LSA step (0.3 s).}
+  \label{tab:timing}
+  \begin{tabularx}{\linewidth}{@{}Xrr@{}}
+    \toprule
+    Model & Tuning time & Final fit time \\
+    \midrule
+    Multinomial logistic regression & 754 & 0.1 \\
+    Classification tree             & 21 & 0.8 \\
+    Random forest                   & 56 & 0.4 \\
+    Boosted trees                   & 988 & 25.2 \\
+    Neural network                  & 13 & 0.2 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection*{(c) Comparing the three models}
+Of the three models, logistic regression is best (test macro-F1 0.928), ahead of the
+random forest (0.911) and the tree (0.819). Accuracy and macro-F1 give the same ranking
+and are almost equal for every model, because the test set has exactly 400 papers per
+category, so no category dominates accuracy. The training--test gaps show overfitting
+in the tree-based models: the random forest fits the training papers almost perfectly
+(training accuracy 0.996, a gap of 0.086), and the pruned tree loses 0.059, while the
+ridge-penalized logistic regression has a smaller gap (0.041). The forest's CV and test
+scores agree, so its overfitting is not hidden, but it generalizes less well than the
+linear model.
+
+Summed over the five models, the most frequent confusions are cs.CV with cs.RO (222
+test errors), cs.CL with cs.CV (213), and cs.CL with cs.CR (186); for logistic
+regression the largest off-diagonal cell is cs.RO papers predicted as cs.CV (21 of 400).
+Reading these papers shows why. Robotics papers on perception, such as fisheye camera
+calibration or image-to-point-cloud registration (2607.05777, 2607.14639), are written
+mostly in vision vocabulary; vision--language papers such as the LaViSA benchmark
+(2606.19552) sit between cs.CL and cs.CV; and much cs.CR work now studies language
+models, for example fingerprinting LLMs to verify ownership (2608.08195), which shares
+vocabulary with cs.CL. In 23\% of logistic regression's test errors the predicted
+category is one the authors themselves cross-listed.
+
+\subsection*{(d) Interpreting the fitted models}
+Table~\ref{tab:importance} in the Appendix lists the terms with the largest logistic coefficients for
+each category and the random forest's most important terms; Figure~\ref{fig:tree} shows
+the top of the selected tree (88 leaves, depth 30). The logistic terms are sharper
+subject signals than the mean-TF-IDF lists of Problem~2(d): generic words such as
+\emph{model} and \emph{based} drop out, replaced by \emph{speech, nlp} (cs.CL),
+\emph{segmentation, recognition} (cs.CV), \emph{navigation, planning} (cs.RO), and
+\emph{malware, vulnerability, threat} (cs.CR); \emph{robot} has the largest coefficient
+of all (7.36). The three models rely on largely the same words: 14 of the forest's 15
+most important terms are among the 40 logistic terms, and the tree's first three levels
+split on \emph{robot}, then \emph{security}, then \emph{image} or \emph{vision}, all
+leading logistic terms and, except \emph{vision}, the forest's top three. They differ in
+how they use them: the tree asks a few yes/no questions about single words, the forest
+averages many such trees, and logistic regression adds up evidence from all 5,000 terms.
+The tree first separates robotics and security, the categories with the most
+distinctive vocabulary, consistent with their high precision in Table~\ref{tab:prf}.
+
+\begin{figure}[htbp]
+  \centering
+  \IfFileExists{figures/tree.pdf}{%
+    \includegraphics[width=\linewidth]{figures/tree.pdf}%
+  }{%
+    \fbox{\parbox[c][1.2in][c]{0.85\linewidth}{\centering
+      \todo{figures/tree.pdf: top three levels of the selected tree}}}%
+  }
+  \caption{Top three levels of the selected classification tree (88 leaves in total;
+    grey boxes mark deeper subtrees). Each node shows the
+    splitting term and threshold on its TF-IDF weight, the number of training papers,
+    their counts by category in alphabetical order (cs.CL, cs.CR, cs.CV, cs.RO), and the
+    majority category.}
+  \label{fig:tree}
+\end{figure}
+
+% =====================================================================================
+\section*{Problem 4: Boosted trees, neural network, and newer papers}
+
+\subsection*{(a) Boosted trees}
+Boosted trees are built one tree at a time, and each new tree is fitted to the mistakes
+of the trees before it. With XGBoost's multiclass softmax objective, every round adds one
+tree per category, so four trees per round, which update the four category scores. Three
+tuning parameters work together. The tree depth controls how many words can be combined
+inside one tree (depth 2 allows only pairs). The learning rate shrinks each tree's
+contribution, so a smaller rate needs more rounds but usually generalizes better. The
+number of rounds sets the size of the ensemble. Using the same fold TF-IDF matrices, the
+search covered depth $\{2,4,6\}$ and learning rate $\{0.05,0.1,0.3\}$, scoring every 50
+rounds up to 600 from one fit per setting, with depth 8 added as described in
+Problem~3(a). The selected model (depth 6, learning rate 0.1, 350 rounds, that is, 1,400
+trees) reached a CV macro-F1 of 0.912. However, the best score of every setting lies
+between 0.903 and 0.912, so boosting is not very sensitive to these choices.
+
+\subsection*{(b) Neural network}
+The network has one hidden layer and a softmax output over the four categories. To keep
+the number of weights small, it does not receive the full TF-IDF matrix. Its inputs are
+the first 100 latent semantic analysis (LSA) components of the TF-IDF matrix, a truncated
+singular value decomposition. The LSA is fitted inside each training fold, and the
+components are standardized with the training-fold means and standard deviations. The
+100 components keep only 17\% of the TF-IDF variance in each fold, but they capture the
+main patterns of words that occur together. The hidden units use the logistic
+activation, and the weights are fitted with L-BFGS (at most 1,000 iterations, starting
+weights from seed 304) with a ridge penalty \texttt{alpha} on the weights. Every fit
+converged. Cross-validation selected 20 hidden units and $\texttt{alpha}=10$ (CV
+macro-F1 0.920).
+
+In multinomial logistic regression, each category's score is a linear function of the
+inputs, so a word pushes the prediction toward a category by the same amount regardless
+of the other words in the paper. The hidden layer first builds nonlinear combinations of
+the inputs, and the output scores are linear in these hidden units rather than in the
+words themselves. This lets the network represent interactions. For example,
+\emph{attack} usually points to cs.CR, but adversarial attacks on images point to cs.CV.
+A linear score cannot capture this unless interaction terms are added by hand.
+
+\subsection*{(c) Comparing all five models}
+Tables~\ref{tab:performance}--\ref{tab:timing} and \ref{tab:prf} give the full
+comparison. In predictive performance, logistic regression and the neural network lead,
+and their test macro-F1 scores (0.928 and 0.926) are less than one CV standard deviation
+apart. The two tree ensembles follow (0.911 and 0.904), and the single tree is clearly
+the weakest (0.819). Boosted trees fit the training papers perfectly (training accuracy
+1.000) and have the largest gap between training and test (0.096); their extra
+flexibility does not help on sparse word weights, where most of the evidence simply adds
+up word by word. In interpretability, logistic regression is the easiest to understand,
+because each coefficient shows how strongly a word points to a category
+(Table~\ref{tab:importance}). The single tree is easy to read but not very accurate. The
+random forest and boosted trees give only importance rankings, which do not say which
+category a word points to, and the network is built on LSA components, so it says almost
+nothing about individual words. In computing time, every final model except boosted trees
+fits in under a second, while boosted trees take 25 seconds for the final fit and 988
+seconds for tuning. Most of logistic regression's tuning time (754 seconds) came from the
+lasso candidates.
+
+The recommended model for classifying new papers is \textbf{multinomial logistic
+regression}. It has the highest CV and test macro-F1 (Table~\ref{tab:performance}), it
+is the fastest to fit, and its coefficients explain each prediction, which is what made
+the error analysis in (e) possible. The neural network is about as accurate but has more
+tuning choices and is much harder to interpret, without any gain in accuracy. The
+results on the newer papers in (d) also support this choice.
+
+\subsection*{(d) Evaluation on newer papers}
+The five final models were applied to the 882 cleaned external papers without any
+retuning, using the TF-IDF vocabulary and IDF weights (and, for the network, the LSA and
+standardization) learned from the full training set. Table~\ref{tab:externalres} shows
+that the results on the newer papers are close to the test results. Logistic regression
+and the network lose only 0.005 and 0.004 in macro-F1, and the tree stays about the same.
+The ranking is almost unchanged: logistic regression and the network remain on top and
+the tree remains last. The one change is that boosted trees improve (0.904 to 0.920) and
+overtake the random forest, which drops slightly (0.911 to 0.904). Every model has its
+lowest recall on cs.CV (0.900 for logistic regression). The confusion matrix shows these
+papers are mostly predicted as cs.CL (18 of 350) or cs.RO (15), consistent with the
+overlap of vision--language and embodied-AI work with those fields.
+
+Performance on these papers can differ from the test set for several reasons. The first
+is time. These papers were submitted in September--October 2026, after the training
+window, so some new topics, methods, and model names are missing from the training
+vocabulary. The external papers indeed contain fewer vocabulary terms on average (89.7
+per paper, compared with 92.0 in training and 91.3 in the test set). The second is class
+balance. The external set is not balanced (40\% cs.CV and 12\% cs.CR) while the test set
+is, so accuracy weights the categories differently; for the tree and boosted trees,
+external accuracy and macro-F1 do differ (0.825 vs.\ 0.817 and 0.924 vs.\ 0.920). The
+third is that the records come from a third-party tool and were cleaned by a different
+procedure, so some errors may remain. Overall, two months of drift cost little here, and
+the differences between models, such as the gain for boosted trees, are about the size
+expected from testing on only 882 papers.
+
+\begin{table}[!tbp]
+  \centering\small
+  \caption{Performance on the 882 external papers (proportions), without retuning.
+    The last column repeats the test macro-F1 from Table~\ref{tab:performance}.}
+  \label{tab:externalres}
+  \begin{tabular}{@{}lcccccc|c@{}}
+    \toprule
+    & & & \multicolumn{4}{c|}{Recall} & Test \\
+    Model & Accuracy & Macro-F1 & cs.CL & cs.CV & cs.RO & cs.CR & macro-F1 \\
+    \midrule
+    Logistic regression & 0.923 & 0.923 & 0.936 & 0.900 & 0.943 & 0.933 & 0.928 \\
+    Classification tree & 0.825 & 0.817 & 0.803 & 0.786 & 0.905 & 0.846 & 0.819 \\
+    Random forest       & 0.902 & 0.904 & 0.904 & 0.851 & 0.967 & 0.942 & 0.911 \\
+    Boosted trees       & 0.924 & 0.920 & 0.913 & 0.909 & 0.962 & 0.923 & 0.904 \\
+    Neural network      & 0.923 & 0.923 & 0.931 & 0.911 & 0.929 & 0.933 & 0.926 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection*{(e) Error analysis}
+The recommended logistic regression misclassified 183 of the 2,482 test and external
+papers. Ten of them were drawn at random (seed 304; six from the test set and four from
+the external set), and each title and abstract was read to judge whether the model made a
+clear mistake, the paper belongs to two categories, or the arXiv label itself looks
+questionable (Table~\ref{tab:errors}). To see what drove each prediction, each word's
+contribution to the gap between the predicted and the true category's scores was
+computed, $X_{dt}(\hat\beta_{\text{pred},t}-\hat\beta_{\text{true},t})$.
+
+Only two of the ten are clear mistakes, and in both the cause is a word whose meaning
+depends on the field. In an NLP paper, \emph{diffusion} and \emph{segmentation} (from
+Chinese word segmentation) pointed to cs.CV, and in a paper about testing drones,
+\emph{risk}, \emph{software}, and \emph{mutation} pointed to cs.CR. A bag-of-words model
+cannot tell these meanings apart. Six papers genuinely belong to two categories, and
+almost all of them combine two areas: vision and language (benchmarks for
+vision--language models, language queries over video) or vision and robotics (human
+motion prediction, autonomous driving). This matches the most common confusions in
+Problem~3(c), and one of these papers is cross-listed by its own authors in the predicted
+category. The remaining two labels look questionable. One is a time-series anomaly
+detection paper labeled cs.CR whose abstract never mentions security, and the other is a
+cs.CR paper whose ``attacks'' are numeric changes used to test LLM arithmetic, which is
+essentially an NLP robustness study. When predictions are scored against a single primary
+label, many therefore count as errors even though a reader, or arXiv's own
+cross-listing, would accept them. The reported accuracy thus understates how useful the
+model is, and the remaining errors say more about overlapping subjects than about model
+failure.
+
+These ten errors cannot establish an upper bound on achievable accuracy. Ten of 183
+errors is too small a sample to estimate the share of ``defensible'' errors precisely,
+and the judgments of which labels are questionable are subjective. More importantly,
+they describe the mistakes of only one model. A better model might still fix some of
+them, and an upper bound would require knowing how often \emph{any} classifier must
+disagree with the label, which depends on label noise and subject overlap across all
+papers.
+
+\begin{table}[!tbp]
+  \centering\footnotesize
+  \caption{Ten randomly drawn misclassified papers for the recommended logistic
+    regression (T = test set, E = external set), with the words that contributed most
+    to the predicted category.}
+  \label{tab:errors}
+  \begin{tabularx}{\linewidth}{@{}lll>{\raggedright\arraybackslash}p{1.9cm}Y@{}}
+    \toprule
+    arXiv ID & True & Pred. & Judgment & Reason \\
+    \midrule
+    2606.19552 (T) & cs.CL & cs.CV & Two categories & Language-ambiguity benchmark resolved with images; \emph{visual, vision, scenes} outweighed \emph{language, sentence}. \\
+    2606.29417 (T) & cs.CV & cs.CR & Two categories & Privacy-preserving image obfuscation; listed in cs.CV and cs.CR; \emph{privacy, security, attacks}. \\
+    2610.15122 (E) & cs.RO & cs.CR & Clear mistake & Fault-injection testing of mining drones; \emph{risk, software, mutation} read as security. Close call (0.44 vs.\ 0.38). \\
+    2606.18856 (T) & cs.CL & cs.CV & Clear mistake & NLP sequence labelling; \emph{diffusion} and \emph{segmentation} (word segmentation) point to vision; very short abstract. \\
+    2609.32231 (E) & cs.CV & cs.RO & Two categories & Human motion prediction; \emph{trajectory, physical, velocity} are robotics vocabulary. \\
+    2609.03572 (E) & cs.CV & cs.RO & Two categories & World models for autonomous driving; \emph{action, autonomous, dynamics}. \\
+    2606.12300 (T) & cs.CV & cs.CL & Two categories & Natural-language grounding in long videos; \emph{language, llm, query} vs.\ \emph{video}. \\
+    2610.06413 (E) & cs.CV & cs.CL & Two categories & Faithfulness of VLM spatial reasoning; \emph{answer, reasoning, judge, llm}. \\
+    2607.05864 (T) & cs.CR & cs.CV & Questionable label & Time-series anomaly detection; abstract never mentions security; multi-scale spatio-temporal jargon suggests vision. \\
+    2606.03606 (T) & cs.CR & cs.CL & Questionable label & ``Attacks'' are numeric perturbations testing LLM arithmetic reasoning: an NLP robustness study. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% =====================================================================================
+\section*{AI-use statement}
+I used Claude (Anthropic) throughout this project. It helped me plan the work, wrote most
+of the Python code for the crawler, the data cleaning, and the modeling. I ran all of the code myself, worked through problems with it when the
+API rate-limited me, judged the ten errors in Problem~4(e), edited the report, and
+checked the reported numbers against my own outputs.
+
+% =====================================================================================
+\clearpage
+\appendix
+\section{Additional tables and figures}
+
+\begin{table}[!tbp]
+  \centering\footnotesize
+  \caption{Left: the ten terms with the largest coefficients for each category in the
+    selected logistic regression (ridge, $C=1$). Right: the fifteen most important terms
+    in the random forest (mean decrease in Gini impurity).}
+  \label{tab:importance}
+  \begin{tabular}{@{}rllll|rl@{}}
+    \toprule
+    & \multicolumn{4}{c|}{Logistic regression} & \multicolumn{2}{c}{Random forest} \\
+    Rank & cs.CL & cs.CV & cs.RO & cs.CR & Rank & Term \\
+    \midrule
+    1 & language & image & robot & security & 1 & robot \\
+    2 & llms & video & robotic & attack & 2 & image \\
+    3 & models & visual & robots & attacks & 3 & security \\
+    4 & speech & images & navigation & privacy & 4 & attack \\
+    5 & llm & segmentation & manipulation & malware & 5 & attacks \\
+    6 & text & vision & action & vulnerability & 6 & language \\
+    7 & english & multimodal & planning & malicious & 7 & robotic \\
+    8 & nlp & dataset & control & threat & 8 & robots \\
+    9 & reasoning & imaging & policies & defense & 9 & llms \\
+    10 & answer & recognition & simulation & cyber & 10 & manipulation \\
+     &  &  &  &  & 11 & llm \\
+     &  &  &  &  & 12 & models \\
+     &  &  &  &  & 13 & visual \\
+     &  &  &  &  & 14 & real \\
+     &  &  &  &  & 15 & images \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:prf} and Figure~\ref{fig:confusion} give the category-level test results
+discussed in Problems~3 and~4.
+
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Test precision and recall by category (proportions; 400 test papers per
+    category).}
+  \label{tab:prf}
+  \begin{tabular}{@{}lcccccccc@{}}
+    \toprule
+    & \multicolumn{2}{c}{cs.CL} & \multicolumn{2}{c}{cs.CV} & \multicolumn{2}{c}{cs.RO} & \multicolumn{2}{c}{cs.CR} \\
+    Model & Prec. & Rec. & Prec. & Rec. & Prec. & Rec. & Prec. & Rec. \\
+    \midrule
+    Logistic regression & 0.915 & 0.920 & 0.894 & 0.925 & 0.954 & 0.935 & 0.952 & 0.932 \\
+    Classification tree & 0.794 & 0.818 & 0.749 & 0.778 & 0.883 & 0.850 & 0.856 & 0.830 \\
+    Random forest       & 0.899 & 0.892 & 0.873 & 0.892 & 0.931 & 0.938 & 0.941 & 0.920 \\
+    Boosted trees       & 0.894 & 0.902 & 0.857 & 0.873 & 0.932 & 0.932 & 0.933 & 0.908 \\
+    Neural network      & 0.931 & 0.912 & 0.881 & 0.925 & 0.940 & 0.938 & 0.956 & 0.930 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \IfFileExists{figures/confusion_grid.pdf}{%
+    \includegraphics[width=\linewidth]{figures/confusion_grid.pdf}%
+  }{%
+    \fbox{\parbox[c][1.6in][c]{0.85\linewidth}{\centering
+      \todo{figures/confusion\_grid.pdf: five test-set confusion-matrix heatmaps}}}%
+  }
+  \caption{Test-set confusion matrices for the five models (rows: true category;
+    columns: predicted category; 400 papers per row).}
+  \label{fig:confusion}
+\end{figure}
+
+\end{document}

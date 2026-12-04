@@ -1,0 +1,9 @@
+step,records
+raw records (all four queries combined),23336
+"one row per paper (IDs without version, duplicates removed)",21817
+primary category is one of the four,17875
+non-empty title and abstract,17875
+not withdrawn,17852
+abstract has >= 30 words after cleaning,17851
+drop later copies of repeated titles,17850
+English abstracts,17850

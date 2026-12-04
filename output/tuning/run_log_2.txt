@@ -1,0 +1,205 @@
+##### 04a_tune_xgb
+=== Problem 4(a): boosted trees (XGBoost, multi:softprob), 5-fold CV ===
+
+Grid: {'max_depth': [2, 4, 6], 'learning_rate': [0.05, 0.1, 0.3], 'max_rounds': [600]}; rounds scored every 50 up to max_rounds
+  xgb {'max_depth': 2, 'learning_rate': 0.05, 'max_rounds': 600} fold 1: macro-F1 0.9037 (9.3s)
+  xgb {'max_depth': 2, 'learning_rate': 0.05, 'max_rounds': 600} fold 2: macro-F1 0.9174 (9.3s)
+  xgb {'max_depth': 2, 'learning_rate': 0.05, 'max_rounds': 600} fold 3: macro-F1 0.8902 (9.2s)
+  xgb {'max_depth': 2, 'learning_rate': 0.05, 'max_rounds': 600} fold 4: macro-F1 0.8969 (9.2s)
+  xgb {'max_depth': 2, 'learning_rate': 0.05, 'max_rounds': 600} fold 5: macro-F1 0.9057 (9.3s)
+  xgb {'max_depth': 2, 'learning_rate': 0.1, 'max_rounds': 600} fold 1: macro-F1 0.9130 (8.9s)
+  xgb {'max_depth': 2, 'learning_rate': 0.1, 'max_rounds': 600} fold 2: macro-F1 0.9267 (8.9s)
+  xgb {'max_depth': 2, 'learning_rate': 0.1, 'max_rounds': 600} fold 3: macro-F1 0.9026 (8.9s)
+  xgb {'max_depth': 2, 'learning_rate': 0.1, 'max_rounds': 600} fold 4: macro-F1 0.9031 (8.9s)
+  xgb {'max_depth': 2, 'learning_rate': 0.1, 'max_rounds': 600} fold 5: macro-F1 0.9105 (9.0s)
+  xgb {'max_depth': 2, 'learning_rate': 0.3, 'max_rounds': 600} fold 1: macro-F1 0.9129 (8.2s)
+  xgb {'max_depth': 2, 'learning_rate': 0.3, 'max_rounds': 600} fold 2: macro-F1 0.9274 (8.2s)
+  xgb {'max_depth': 2, 'learning_rate': 0.3, 'max_rounds': 600} fold 3: macro-F1 0.9033 (8.1s)
+  xgb {'max_depth': 2, 'learning_rate': 0.3, 'max_rounds': 600} fold 4: macro-F1 0.9061 (8.1s)
+  xgb {'max_depth': 2, 'learning_rate': 0.3, 'max_rounds': 600} fold 5: macro-F1 0.9097 (8.2s)
+  xgb {'max_depth': 4, 'learning_rate': 0.05, 'max_rounds': 600} fold 1: macro-F1 0.9090 (21.8s)
+  xgb {'max_depth': 4, 'learning_rate': 0.05, 'max_rounds': 600} fold 2: macro-F1 0.9260 (21.6s)
+  xgb {'max_depth': 4, 'learning_rate': 0.05, 'max_rounds': 600} fold 3: macro-F1 0.8978 (21.7s)
+  xgb {'max_depth': 4, 'learning_rate': 0.05, 'max_rounds': 600} fold 4: macro-F1 0.8989 (21.6s)
+  xgb {'max_depth': 4, 'learning_rate': 0.05, 'max_rounds': 600} fold 5: macro-F1 0.9104 (21.8s)
+  xgb {'max_depth': 4, 'learning_rate': 0.1, 'max_rounds': 600} fold 1: macro-F1 0.9128 (19.1s)
+  xgb {'max_depth': 4, 'learning_rate': 0.1, 'max_rounds': 600} fold 2: macro-F1 0.9305 (19.1s)
+  xgb {'max_depth': 4, 'learning_rate': 0.1, 'max_rounds': 600} fold 3: macro-F1 0.9048 (19.0s)
+  xgb {'max_depth': 4, 'learning_rate': 0.1, 'max_rounds': 600} fold 4: macro-F1 0.8991 (19.0s)
+  xgb {'max_depth': 4, 'learning_rate': 0.1, 'max_rounds': 600} fold 5: macro-F1 0.9112 (19.2s)
+  xgb {'max_depth': 4, 'learning_rate': 0.3, 'max_rounds': 600} fold 1: macro-F1 0.9091 (13.8s)
+  xgb {'max_depth': 4, 'learning_rate': 0.3, 'max_rounds': 600} fold 2: macro-F1 0.9275 (14.1s)
+  xgb {'max_depth': 4, 'learning_rate': 0.3, 'max_rounds': 600} fold 3: macro-F1 0.9039 (13.9s)
+  xgb {'max_depth': 4, 'learning_rate': 0.3, 'max_rounds': 600} fold 4: macro-F1 0.9068 (14.0s)
+  xgb {'max_depth': 4, 'learning_rate': 0.3, 'max_rounds': 600} fold 5: macro-F1 0.9112 (14.4s)
+  xgb {'max_depth': 6, 'learning_rate': 0.05, 'max_rounds': 600} fold 1: macro-F1 0.9105 (36.7s)
+  xgb {'max_depth': 6, 'learning_rate': 0.05, 'max_rounds': 600} fold 2: macro-F1 0.9259 (36.7s)
+  xgb {'max_depth': 6, 'learning_rate': 0.05, 'max_rounds': 600} fold 3: macro-F1 0.8954 (36.9s)
+  xgb {'max_depth': 6, 'learning_rate': 0.05, 'max_rounds': 600} fold 4: macro-F1 0.9076 (36.5s)
+  xgb {'max_depth': 6, 'learning_rate': 0.05, 'max_rounds': 600} fold 5: macro-F1 0.9134 (36.6s)
+  xgb {'max_depth': 6, 'learning_rate': 0.1, 'max_rounds': 600} fold 1: macro-F1 0.9089 (28.2s)
+  xgb {'max_depth': 6, 'learning_rate': 0.1, 'max_rounds': 600} fold 2: macro-F1 0.9298 (27.9s)
+  xgb {'max_depth': 6, 'learning_rate': 0.1, 'max_rounds': 600} fold 3: macro-F1 0.9032 (27.5s)
+  xgb {'max_depth': 6, 'learning_rate': 0.1, 'max_rounds': 600} fold 4: macro-F1 0.9069 (27.8s)
+  xgb {'max_depth': 6, 'learning_rate': 0.1, 'max_rounds': 600} fold 5: macro-F1 0.9166 (28.1s)
+  xgb {'max_depth': 6, 'learning_rate': 0.3, 'max_rounds': 600} fold 1: macro-F1 0.9082 (18.3s)
+  xgb {'max_depth': 6, 'learning_rate': 0.3, 'max_rounds': 600} fold 2: macro-F1 0.9252 (18.5s)
+  xgb {'max_depth': 6, 'learning_rate': 0.3, 'max_rounds': 600} fold 3: macro-F1 0.9000 (18.3s)
+  xgb {'max_depth': 6, 'learning_rate': 0.3, 'max_rounds': 600} fold 4: macro-F1 0.9052 (18.5s)
+  xgb {'max_depth': 6, 'learning_rate': 0.3, 'max_rounds': 600} fold 5: macro-F1 0.9089 (19.1s)
+  max_depth = 6 was best at the high edge: extended to 8
+  xgb {'max_depth': 8, 'learning_rate': 0.1, 'max_rounds': 600.0} fold 1: macro-F1 0.9082 (33.7s)
+  xgb {'max_depth': 8, 'learning_rate': 0.1, 'max_rounds': 600.0} fold 2: macro-F1 0.9251 (33.5s)
+  xgb {'max_depth': 8, 'learning_rate': 0.1, 'max_rounds': 600.0} fold 3: macro-F1 0.8992 (33.0s)
+  xgb {'max_depth': 8, 'learning_rate': 0.1, 'max_rounds': 600.0} fold 4: macro-F1 0.9013 (32.8s)
+  xgb {'max_depth': 8, 'learning_rate': 0.1, 'max_rounds': 600.0} fold 5: macro-F1 0.9112 (33.3s)
+
+Best round count for each (depth, rate):
+ max_depth  learning_rate  n_rounds  cv_macro_f1  cv_sd  cv_accuracy  fit_sec
+         6           0.10       350       0.9115 0.0104       0.9114  27.8552
+         4           0.30       200       0.9101 0.0104       0.9100  14.0045
+         2           0.10       550       0.9101 0.0099       0.9098   8.8832
+         6           0.05       450       0.9099 0.0113       0.9098  36.5956
+         2           0.30       450       0.9098 0.0088       0.9097   8.1108
+         4           0.10       550       0.9095 0.0127       0.9094  19.0277
+         6           0.30       150       0.9089 0.0097       0.9088  18.4597
+         8           0.10       350       0.9082 0.0104       0.9081  33.1722
+         4           0.05       600       0.9078 0.0113       0.9077  21.6438
+         2           0.05       600       0.9028 0.0102       0.9025   9.2224
+
+Selected: depth 6, learning rate 0.1, 350 rounds (CV macro-F1 0.9115, SD 0.0104)
+Edge checks: max_depth = 6 was best at the high edge: extended to 8
+Tuning time (all CV fits): 988 s
+
+[summary saved to output/tuning/xgb_summary.txt]
+real 989.50
+user 5476.17
+sys 577.81
+##### 05_final_eval
+=== Problems 3(b), 4(c), 4(d): final models ===
+
+Selected settings (from 5-fold CV on the training set, fixed before any test result):
+  Multinomial logistic regression    {'l1_ratio': 0, 'C': 1.0}  CV macro-F1 0.9221
+  Classification tree                {'ccp_alpha': 0.001}  CV macro-F1 0.8208
+  Random forest                      {'max_features': 18, 'min_samples_leaf': 2}  CV macro-F1 0.9107
+  Boosted trees (XGBoost)            {'max_depth': 6, 'learning_rate': 0.1, 'n_rounds': 350}  CV macro-F1 0.9115
+  Neural network (LSA-100)           {'hidden': 20, 'alpha': 10.0}  CV macro-F1 0.9204
+
+TF-IDF fit on the full training set: 6,400 x 5,000 (0.3 s); LSA-100 + scaling for the network (0.3 s, 16.6% of TF-IDF variance)
+Papers: train 6,400, test 1,600, external 882
+  Multinomial logistic regression: fit 0.1s, test macro-F1 0.9283
+  Classification tree: fit 0.8s, test macro-F1 0.8194
+  Random forest: fit 0.4s, test macro-F1 0.9107
+  Boosted trees (XGBoost): fit 25.3s, test macro-F1 0.9039
+  Neural network (LSA-100): fit 0.2s, test macro-F1 0.9264
+
+--- Main table (3(b), 4(c)) ---
+                          model  train_accuracy  cv_macro_f1  cv_sd  test_accuracy  test_macro_f1  tuning_sec  final_fit_sec
+Multinomial logistic regression          0.9694       0.9221 0.0060         0.9281         0.9283    753.6901         0.1330
+            Classification tree          0.8781       0.8208 0.0106         0.8188         0.8194     21.0875         0.7860
+                  Random forest          0.9962       0.9107 0.0076         0.9106         0.9107     56.2057         0.4369
+        Boosted trees (XGBoost)          1.0000       0.9115 0.0104         0.9038         0.9039    987.7049        25.2822
+       Neural network (LSA-100)          0.9564       0.9204 0.0085         0.9262         0.9264     12.7794         0.2069
+(final_fit_sec excludes the shared TF-IDF fit, 0.3 s; the network's also excludes LSA, 0.3 s)
+
+Rankings (1 = best) and train-test accuracy gap:
+                          model  rank_test_accuracy  rank_test_macro_f1  rank_cv_macro_f1  train_minus_test_acc
+Multinomial logistic regression                 1.0                 1.0               1.0                0.0413
+            Classification tree                 5.0                 5.0               5.0                0.0594
+                  Random forest                 3.0                 3.0               4.0                0.0856
+        Boosted trees (XGBoost)                 4.0                 4.0               3.0                0.0962
+       Neural network (LSA-100)                 2.0                 2.0               2.0                0.0302
+
+--- Test precision / recall per category ---
+                                precision                      recall                     
+category                            cs.CL  cs.CR  cs.CV  cs.RO  cs.CL  cs.CR  cs.CV  cs.RO
+model                                                                                     
+Multinomial logistic regression     0.915  0.952  0.894  0.954  0.920  0.932  0.925  0.935
+Classification tree                 0.794  0.856  0.749  0.883  0.818  0.830  0.778  0.850
+Random forest                       0.899  0.941  0.873  0.931  0.892  0.920  0.892  0.938
+Boosted trees (XGBoost)             0.894  0.933  0.857  0.932  0.902  0.908  0.872  0.932
+Neural network (LSA-100)            0.931  0.956  0.881  0.940  0.912  0.930  0.925  0.938
+
+Most confused category pairs on the test set (both directions, summed over the 5 models):
+  cs.CV <-> cs.RO: 222
+  cs.CL <-> cs.CV: 213
+  cs.CL <-> cs.CR: 186
+
+--- External papers (4(d), Sep-Oct 2026; 882 papers: cs.CL 218, cs.CV 350, cs.RO 210, cs.CR 104) ---
+                          model  external_accuracy  external_macro_f1  test_accuracy  test_macro_f1  recall_cs.CL  recall_cs.CR  recall_cs.CV  recall_cs.RO  rank_test  rank_external
+Multinomial logistic regression             0.9229             0.9231         0.9281         0.9283        0.9358        0.9327        0.9000        0.9429          1              1
+            Classification tree             0.8254             0.8166         0.8188         0.8194        0.8028        0.8462        0.7857        0.9048          5              5
+                  Random forest             0.9025             0.9043         0.9106         0.9107        0.9037        0.9423        0.8514        0.9667          3              4
+        Boosted trees (XGBoost)             0.9240             0.9204         0.9038         0.9039        0.9128        0.9231        0.9086        0.9619          4              3
+       Neural network (LSA-100)             0.9229             0.9229         0.9262         0.9264        0.9312        0.9327        0.9114        0.9286          2              2
+Mean kept vocabulary terms per paper: train 92.0, test 91.3, external 89.7
+
+Saved tables to output/final/, models to data/models/final_models.joblib
+
+[summary saved to output/final/final_summary.md]
+real 30.07
+user 144.82
+sys 9.61
+##### 06_interpret
+=== Problems 3(c), 3(d), 4(e): interpretation and errors ===
+
+--- 3(d) Logistic regression {'l1_ratio': 0, 'C': 1.0}: 10 largest coefficients per category ---
+               cs.CL                cs.CV                cs.RO                 cs.CR
+1    language (3.95)         image (5.26)         robot (7.36)       security (5.86)
+2        llms (3.40)         video (4.42)       robotic (4.23)         attack (4.48)
+3      models (2.63)        visual (3.74)        robots (3.85)        attacks (3.76)
+4      speech (2.48)        images (3.25)    navigation (3.56)        privacy (3.64)
+5         llm (2.28)  segmentation (3.04)  manipulation (3.49)        malware (2.68)
+6        text (2.22)        vision (2.51)        action (3.17)  vulnerability (2.40)
+7     english (2.05)    multimodal (2.01)      planning (2.82)      malicious (2.27)
+8         nlp (1.90)       dataset (1.86)       control (2.62)         threat (2.19)
+9   reasoning (1.86)       imaging (1.81)      policies (2.49)        defense (2.14)
+10     answer (1.78)   recognition (1.68)    simulation (2.47)          cyber (1.99)
+Terms with a nonzero coefficient for some category: 5,000 of 5,000
+
+--- 3(d) 15 most important terms: random forest (mean impurity decrease) | XGBoost (gain) ---
+   1. robot            0.0187   | security         0.0271
+   2. image            0.0149   | robot            0.0207
+   3. security         0.0140   | image            0.0122
+   4. attack           0.0132   | robotic          0.0113
+   5. attacks          0.0099   | attack           0.0113
+   6. language         0.0086   | simulation       0.0102
+   7. robotic          0.0084   | cryptographic    0.0095
+   8. robots           0.0079   | images           0.0069
+   9. llms             0.0072   | segmentation     0.0066
+  10. manipulation     0.0072   | privacy          0.0064
+  11. llm              0.0068   | navigation       0.0064
+  12. models           0.0067   | vulnerabilities  0.0058
+  13. visual           0.0063   | video            0.0058
+  14. real             0.0060   | attacks          0.0054
+  15. images           0.0059   | threat           0.0054
+
+--- 3(d) Selected tree {'ccp_alpha': 0.001}: 88 leaves, depth 30 ---
+  level 0: 'robot' weight <= 0.023?  (6,400 papers)
+    level 1: 'security' weight <= 0.024?  (5,544 papers)
+      level 2: 'image' weight <= 0.045?  (4,882 papers)
+      level 2: 'vision' weight <= 0.097?  (662 papers)
+  distinct terms used in any split: 67
+
+--- 3(d) Do the models rely on similar words? ---
+  logistic top-10 lists (40 slots, 40 distinct) vs RF top 15: 14 shared: attack, attacks, image, images, language, llm, llms, manipulation, models, robot, robotic, robots, security, visual
+  RF top 15 vs XGBoost top 15: 7 shared
+  tree's top-3-level split terms (4): image, robot, security, vision; in logistic top 10: 4, in RF top 15: 3
+
+--- 3(c) Misclassified test papers: 381 papers wrong for at least one model, 47 wrong for all five ---
+  of the papers all five models get wrong, 36% are also cross-listed in another of the four
+  examples (wrong for all five):
+    2606.02502 true cs.CL, predicted cs.CV; listed in cs.CL: CRAM: Centroid-Routing and Adaptive MoE for Multimodal Continual Instruction Tuning
+    2606.10803 true cs.CL, predicted cs.RO; listed in cs.CL;cs.AI;cs.CV: Beyond APIs: Probing the Limits of MLLMs in Physical Tool Use
+    2606.19552 true cs.CL, predicted cs.CV; listed in cs.CL: LaViSA: A Language and Vision Structural Ambiguity Benchmark
+    2606.20198 true cs.CL, predicted cs.CR; listed in cs.CL: Pitch Spelling Jazz Lead Sheets, Solo Transcriptions, Classical Piano and Monophonic Score
+    2606.29378 true cs.CL, predicted cs.CV; listed in cs.CL: Cross-Temporal Sinhala OCR: Page-Level Adaptation and Diachronic Analysis
+    2606.31719 true cs.CL, predicted cs.CV; listed in cs.CL;cs.AI: Seeing Is Not Sharing: Some Vision-Language Models Overestimate Common Ground in Asymmetri
+
+--- 4(e) Multinomial logistic regression: 183 misclassified test/external papers; 10 drawn at random (seed 304) for you to read ---
+  saved to output/interpret/errors_for_review_logreg.csv (fill in 'judgment' and 'explanation')
+
+[summary saved to output/interpret/interpret_summary.md]
+real 1.61
+user 1.33
+sys 0.19

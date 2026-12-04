@@ -1,0 +1,16 @@
+rank,rf_term,rf_importance,xgb_term,xgb_importance
+1,robot,0.01873,security,0.02706
+2,image,0.01494,robot,0.02071
+3,security,0.01402,image,0.01222
+4,attack,0.01321,robotic,0.01128
+5,attacks,0.00995,attack,0.01127
+6,language,0.00857,simulation,0.01018
+7,robotic,0.00841,cryptographic,0.0095
+8,robots,0.00795,images,0.00685
+9,llms,0.0072,segmentation,0.00657
+10,manipulation,0.00717,privacy,0.00643
+11,llm,0.00681,navigation,0.0064
+12,models,0.00667,vulnerabilities,0.00585
+13,visual,0.00634,video,0.00582
+14,real,0.00598,attacks,0.00544
+15,images,0.00595,threat,0.0054

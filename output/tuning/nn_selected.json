@@ -1,0 +1,29 @@
+{
+  "model": "nn",
+  "params": {
+    "hidden": 20,
+    "alpha": 10.0
+  },
+  "cv_macro_f1": 0.9203776625838399,
+  "cv_sd": 0.008525757240021638,
+  "cv_accuracy": 0.9203125,
+  "tuning_sec": 12.77940637801657,
+  "grid": {
+    "hidden": [
+      5.0,
+      10.0,
+      20.0,
+      40.0
+    ],
+    "alpha": [
+      0.01,
+      0.1,
+      1.0,
+      10.0,
+      100.0
+    ]
+  },
+  "edge_notes": [
+    "alpha = 10.0 was best at the high edge: extended to 100.0"
+  ]
+}
